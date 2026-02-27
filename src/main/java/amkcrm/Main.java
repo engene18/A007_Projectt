@@ -113,10 +113,106 @@ public class Main extends Application {
         clientsLayout.setPadding(new Insets(25));
         clientsLayout.getStyleClass().add("center-content");
 
-        // ================= ORDER TABLE =================
+        // ================= ORDER TABLE + LAYOUT =================
         setupOrderTable();
 
-        ordersLayout = new VBox(20, orderTable);
+        // Статистика заказов
+        HBox orderStatsBox = new HBox(20);
+        Label totalOrdersLabel = new Label(String.valueOf(orderList.size()));
+        VBox totalOrdersCard = createStatCard("Всего заказов", totalOrdersLabel);
+
+        long installmentCount = orderList.stream().filter(Order::isInstallment).count();
+        Label installmentLabel = new Label(String.valueOf(installmentCount));
+        VBox installmentCard = createStatCard("С рассрочкой", installmentLabel);
+
+        orderStatsBox.getChildren().addAll(totalOrdersCard, installmentCard);
+
+        // Форма создания заказа
+        ComboBox<Client> clientComboBox = new ComboBox<>();
+        clientComboBox.setItems(clientList);
+        clientComboBox.setPromptText("Выберите клиента");
+        clientComboBox.setCellFactory(param -> new ListCell<>() {
+            @Override
+            protected void updateItem(Client item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : item.getName() + " (" + item.getPhone() + ")");
+            }
+        });
+        clientComboBox.setButtonCell(new ListCell<>() {
+            @Override
+            protected void updateItem(Client item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : item.getName() + " (" + item.getPhone() + ")");
+            }
+        });
+
+        TextField orderAddressField = new TextField();
+        orderAddressField.setPromptText("Адрес объекта");
+
+        TextField facadeAreaField = new TextField();
+        facadeAreaField.setPromptText("Площадь фасада (кв.м)");
+
+        CheckBox montageCheck = new CheckBox("Монтаж");
+        CheckBox insulationCheck = new CheckBox("Утепление");
+        CheckBox installmentCheck = new CheckBox("Рассрочка");
+
+        HBox checkboxes = new HBox(15, montageCheck, insulationCheck, installmentCheck);
+        checkboxes.setPadding(new Insets(5, 0, 0, 0));
+
+        Button addOrderButton = new Button("Создать заказ");
+        addOrderButton.getStyleClass().add("add-btn");
+
+        addOrderButton.setOnAction(e -> {
+            Client selectedClient = clientComboBox.getValue();
+            String objAddress = orderAddressField.getText();
+            String facadeText = facadeAreaField.getText();
+
+            if (selectedClient == null || objAddress.isEmpty() || facadeText.isEmpty()) {
+                Alert alert = new Alert(Alert.AlertType.WARNING, "Заполните все обязательные поля!");
+                alert.showAndWait();
+                return;
+            }
+
+            double facadeArea;
+            try {
+                facadeArea = Double.parseDouble(facadeText);
+            } catch (NumberFormatException ex) {
+                Alert alert = new Alert(Alert.AlertType.WARNING, "Площадь фасада должна быть числом!");
+                alert.showAndWait();
+                return;
+            }
+
+            Order order = new Order(
+                    selectedClient.getId(),
+                    objAddress,
+                    facadeArea,
+                    montageCheck.isSelected(),
+                    insulationCheck.isSelected(),
+                    installmentCheck.isSelected()
+            );
+
+            OrderDAO.addOrder(order);
+            orderList.setAll(OrderDAO.getAllOrders());
+            totalOrdersLabel.setText(String.valueOf(orderList.size()));
+            long newInstallmentCount = orderList.stream().filter(Order::isInstallment).count();
+            installmentLabel.setText(String.valueOf(newInstallmentCount));
+
+            // Очистка формы
+            clientComboBox.setValue(null);
+            orderAddressField.clear();
+            facadeAreaField.clear();
+            montageCheck.setSelected(false);
+            insulationCheck.setSelected(false);
+            installmentCheck.setSelected(false);
+        });
+
+        HBox orderFormRow1 = new HBox(10, clientComboBox, orderAddressField, facadeAreaField);
+        HBox orderFormRow2 = new HBox(10, checkboxes, addOrderButton);
+        orderFormRow2.setPadding(new Insets(5, 0, 0, 0));
+
+        VBox orderForm = new VBox(10, orderFormRow1, orderFormRow2);
+
+        ordersLayout = new VBox(20, orderStatsBox, orderTable, orderForm);
         ordersLayout.setPadding(new Insets(25));
         ordersLayout.getStyleClass().add("center-content");
 
@@ -133,12 +229,12 @@ public class Main extends Application {
         primaryStage.show();
 
         // ================= BUTTON ACTIONS =================
-        clientsBtn.setOnAction(e -> switchView("clients", root));
-        ordersBtn.setOnAction(e -> switchView("orders", root));
+        clientsBtn.setOnAction(e -> switchView("clients", root, totalOrdersLabel, installmentLabel));
+        ordersBtn.setOnAction(e -> switchView("orders", root, totalOrdersLabel, installmentLabel));
     }
 
     // ================= SWITCH VIEW =================
-    private void switchView(String view, BorderPane root) {
+    private void switchView(String view, BorderPane root, Label totalOrdersLabel, Label installmentLabel) {
         if (view.equals("clients")) {
             clientList.setAll(ClientDAO.getAllClients());
             root.setCenter(clientsLayout);
@@ -146,6 +242,9 @@ public class Main extends Application {
             ordersBtn.getStyleClass().remove("active-btn");
         } else {
             orderList.setAll(OrderDAO.getAllOrders());
+            totalOrdersLabel.setText(String.valueOf(orderList.size()));
+            long installmentCount = orderList.stream().filter(Order::isInstallment).count();
+            installmentLabel.setText(String.valueOf(installmentCount));
             root.setCenter(ordersLayout);
             ordersBtn.getStyleClass().add("active-btn");
             clientsBtn.getStyleClass().remove("active-btn");
@@ -203,19 +302,45 @@ public class Main extends Application {
         TableColumn<Order, Integer> clientCol = new TableColumn<>("Client ID");
         clientCol.setCellValueFactory(new PropertyValueFactory<>("clientId"));
 
-        TableColumn<Order, Integer> managerCol = new TableColumn<>("Manager ID");
-        managerCol.setCellValueFactory(new PropertyValueFactory<>("managerId"));
+        TableColumn<Order, String> addressCol = new TableColumn<>("Адрес объекта");
+        addressCol.setCellValueFactory(new PropertyValueFactory<>("objectAddress"));
 
-        TableColumn<Order, String> areaCol = new TableColumn<>("Area");
-        areaCol.setCellValueFactory(new PropertyValueFactory<>("area"));
+        TableColumn<Order, Double> facadeCol = new TableColumn<>("Площадь (м²)");
+        facadeCol.setCellValueFactory(new PropertyValueFactory<>("facadeArea"));
 
-        TableColumn<Order, Double> priceCol = new TableColumn<>("Price");
-        priceCol.setCellValueFactory(new PropertyValueFactory<>("price"));
+        TableColumn<Order, String> montageCol = new TableColumn<>("Монтаж");
+        montageCol.setCellValueFactory(new PropertyValueFactory<>("needsMontageDisplay"));
 
-        TableColumn<Order, String> createdCol = new TableColumn<>("Created");
+        TableColumn<Order, String> insulationCol = new TableColumn<>("Утепление");
+        insulationCol.setCellValueFactory(new PropertyValueFactory<>("needsInsulationDisplay"));
+
+        TableColumn<Order, String> installmentCol = new TableColumn<>("Рассрочка");
+        installmentCol.setCellValueFactory(new PropertyValueFactory<>("installmentDisplay"));
+
+        TableColumn<Order, String> createdCol = new TableColumn<>("Создано");
         createdCol.setCellValueFactory(new PropertyValueFactory<>("createdAt"));
 
-        orderTable.getColumns().addAll(idCol, clientCol, managerCol, areaCol, priceCol, createdCol);
+        TableColumn<Order, Void> deleteCol = new TableColumn<>("Удалить");
+        deleteCol.setCellFactory(param -> new TableCell<>() {
+            private final Button deleteBtn = new Button("X");
+
+            {
+                deleteBtn.getStyleClass().add("delete-btn");
+                deleteBtn.setOnAction(event -> {
+                    Order order = getTableView().getItems().get(getIndex());
+                    OrderDAO.deleteOrder(order.getId());
+                    orderList.setAll(OrderDAO.getAllOrders());
+                });
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(empty ? null : deleteBtn);
+            }
+        });
+
+        orderTable.getColumns().addAll(idCol, clientCol, addressCol, facadeCol, montageCol, insulationCol, installmentCol, createdCol, deleteCol);
         orderTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         orderList.setAll(OrderDAO.getAllOrders());
         orderTable.setItems(orderList);

@@ -1,4 +1,6 @@
 ### IntelliJ IDEA ###
+.idea/
+*.iml
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/
@@ -26,5 +28,18 @@ bin/
 ### VS Code ###
 .vscode/
 
-### Mac OS ###
+### Java ###
+*.class
+*.jar
+*.war
+*.ear
+*.log
+hs_err_pid*
+
+### OS ###
 .DS_Store
+Thumbs.db
+
+### Local ###
+start_mysql.bat
+text
